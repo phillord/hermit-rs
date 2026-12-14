@@ -339,12 +339,14 @@ fn constant_for(
         Literal::Language { literal, lang } => {
             (format!("{literal}@{lang}"), RDF_PLAIN_LITERAL.to_string())
         }
-        // A typed rdf:PlainLiteral with NO language tag canonicalizes to
-        // "lexical@" (trailing '@'), matching OWLClausification.getConstant.
+        // A typed rdf:PlainLiteral already holds its tag in the lexical form.
         Literal::Datatype { literal, datatype_iri } => {
             let datatype_uri = datatype_iri.to_string();
             if datatype_uri == RDF_PLAIN_LITERAL {
-                (format!("{literal}@"), datatype_uri)
+                (
+                    crate::structural::owl_clausification::typed_plain_literal_lexical(literal),
+                    datatype_uri,
+                )
             } else {
                 (literal.clone(), datatype_uri)
             }

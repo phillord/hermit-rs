@@ -40,6 +40,21 @@ use super::owl_axioms::{Fact, HasKeyAxiom, OWLAxioms};
 use super::A;
 
 const XSD_STRING: &str = "http://www.w3.org/2001/XMLSchema#string";
+/// The lexical form of a typed `"..."^^rdf:PlainLiteral` literal, as "string@lang".
+/// The lexical form of rdf:PlainLiteral is already "string@lang" (rdf:PlainLiteral
+/// §3), and horned-owl delivers `"x@en-US"^^rdf:PlainLiteral` with the tag still
+/// inside it, so it passes through unchanged. A lexical form with no '@' at all
+/// has no tag and is not valid rdf:PlainLiteral; as in Java
+/// `OWLClausification.getConstant` (no tag: literal + "@") it is read as the
+/// plain string, so a trailing '@' is added.
+pub(crate) fn typed_plain_literal_lexical(literal: &str) -> String {
+    if literal.contains('@') {
+        literal.to_string()
+    } else {
+        format!("{literal}@")
+    }
+}
+
 const RDF_PLAIN_LITERAL: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral";
 
 /// HermiT's `UnsupportedDatatypeException` message for a literal whose datatype
@@ -514,9 +529,8 @@ impl<'a> DataRangeConverter<'a> {
     /// See [`build_validated_constant`].
     fn convert_literal(&self, literal: &Literal) -> Result<Constant, String> {
         // Determine the lexical form and datatype URI HermiT interns on. For
-        // rdf:PlainLiteral the lexical is canonicalized to "string@lang"; a typed
-        // rdf:PlainLiteral with NO language tag canonicalizes to "lexical@" with a
-        // trailing '@' (Java OWLClausification.getConstant: !hasLang -> literal+"@").
+        // rdf:PlainLiteral the lexical is canonicalized to "string@lang"; see
+        // `typed_plain_literal_lexical` for the typed form.
         let (lexical, datatype_uri) = match literal {
             Literal::Simple { literal } => (literal.clone(), XSD_STRING.to_string()),
             Literal::Language { literal, lang } => {
@@ -525,7 +539,7 @@ impl<'a> DataRangeConverter<'a> {
             Literal::Datatype { literal, datatype_iri } => {
                 let datatype_uri = datatype_iri.to_string();
                 if datatype_uri == RDF_PLAIN_LITERAL {
-                    (format!("{literal}@"), datatype_uri)
+                    (typed_plain_literal_lexical(literal), datatype_uri)
                 } else {
                     (literal.clone(), datatype_uri)
                 }
@@ -2026,6 +2040,24 @@ mod tests {
         // empty language tag yields the bare string value.
         let lang = Literal::Language { literal: "abc".to_string(), lang: String::new() };
         assert_eq!(converter.convert_literal(&lang).unwrap().lexical_form(), "abc@");
+    }
+
+    // A typed rdf:PlainLiteral whose lexical form already holds the tag keeps it:
+    // "x@en-US"^^rdf:PlainLiteral is the pair ("x", "en-us"), not the string
+    // "x@en-US"; "x@" is the plain string "x".
+    #[test]
+    fn convert_literal_keeps_tag_of_typed_plain_literal() {
+        let defined = std::collections::HashSet::new();
+        let converter = super::DataRangeConverter::new(false, &defined);
+        let typed = |lexical: &str| Literal::Datatype {
+            literal: lexical.to_string(),
+            datatype_iri: build().iri(super::RDF_PLAIN_LITERAL),
+        };
+        let tagged = converter.convert_literal(&typed("x@en-US")).unwrap();
+        assert_eq!(tagged.lexical_form(), "x@en-US");
+        let language = Literal::Language { literal: "x".to_string(), lang: "en-US".to_string() };
+        assert_eq!(converter.convert_literal(&language).unwrap(), tagged);
+        assert_eq!(converter.convert_literal(&typed("x@")).unwrap().lexical_form(), "x@");
     }
 }
 
