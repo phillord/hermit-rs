@@ -1626,9 +1626,12 @@ fn build_any_uri_value_automaton() -> Automaton {
 }
 
 /// The `normalizedString` value-space automaton:
-/// `([#x20-#x7F #xA0-#xD7FF #xE000-#xFFFD])*`.
+/// every XML character but TAB, LF and CR (XSD 1.1 Part 2 §3.4.1):
+/// `([#x20-#xD7FF #xE000-#xFFFD #x10000-#x10FFFF])*`. This keeps the C1
+/// controls `#x80-#x9F` and the supplementary characters, which HermiT's
+/// `normalizedStringAutomaton()` leaves out.
 pub fn normalized_string_automaton() -> Automaton {
-    Automaton::ranges(&[(0x20, 0x7F), (0xA0, 0xD7FF), (0xE000, 0xFFFD)]).repeat()
+    Automaton::ranges(&[(0x20, 0xD7FF), (0xE000, 0xFFFD), (0x10000, 0x10FFFF)]).repeat()
 }
 
 /// The `token` value-space automaton:
@@ -2726,6 +2729,13 @@ mod tests {
         assert!(!token.run(" a")); // leading space not allowed
         assert!(!token.run("a  b")); // double space not allowed
         assert!(token.run("")); // empty allowed
+        let normalized = normalized_string_automaton();
+        for s in ["a b", "\u{80}", "\u{9F}", "\u{85}", "\u{10000}", "a\u{10FFFF}"] {
+            assert!(normalized.run(s), "{s:?}");
+        }
+        for s in ["\t", "\n", "\r", "a\nb", "\u{1}", "\u{FFFE}"] {
+            assert!(!normalized.run(s), "{s:?}");
+        }
         let ncname = ncname_automaton();
         assert!(ncname.run("foo"));
         assert!(!ncname.run("a:b")); // colon not allowed in NCName

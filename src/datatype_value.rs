@@ -314,24 +314,18 @@ pub fn is_valid_xml_name(s: &str, allow_colon: bool) -> bool {
 pub fn is_valid_nmtoken(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| is_name_char(c, true))
 }
-/// Returns `true` iff every character is in the brics `normalizedString` automaton:
-/// `[ - -퟿-�]*` (Java ref: normalizedStringAutomaton()).
-/// In particular all C0 controls (0x00-0x1F, including tab/LF/CR) and C1 controls
-/// (0x80-0x9F) are rejected, as are the non-character code points 0xFFFE-0xFFFF.
+/// Returns `true` iff every character is an XML character other than TAB, LF
+/// and CR (XSD 1.1 Part 2 §3.4.1): `[#x20-#xD7FF #xE000-#xFFFD #x10000-#x10FFFF]*`.
+/// The C1 controls `#x80-#x9F` and the supplementary characters are included;
+/// the brics `normalizedStringAutomaton()` leaves them out.
 pub fn is_valid_normalized_string(s: &str) -> bool {
-    s.chars().all(|c| {
-        // Java normalizedStringAutomaton: [ - -퟿-�]*
-        let u = c as u32;
-        (0x0020..=0x007F).contains(&u)
-            || (0x00A0..=0xD7FF).contains(&u)
-            || (0xE000..=0xFFFD).contains(&u)
-    })
+    s.chars().all(|c| is_xml_char(c) && !matches!(c, '\t' | '\n' | '\r'))
 }
 /// Returns `true` iff `c` is in the brics `tokenAutomaton` word character set
 /// `[!-퟿-�]` i.e. `[!-퟿-�]`
 /// (RDFPlainLiteralPatternValueSpaceSubset.java:94-96). This set is independent
 /// of normalizedString's character set: it INCLUDES the C1 controls 0x80-0x9F
-/// (which normalizedString excludes) and excludes only U+0020 and below plus the
+/// (which are also in normalizedString) and excludes only U+0020 and below plus the
 /// surrogate/noncharacter ranges.
 fn is_token_char(c: char) -> bool {
     let u = c as u32;
